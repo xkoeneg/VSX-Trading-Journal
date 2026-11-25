@@ -35,7 +35,11 @@ import {
 import { fetchPreferences, savePreferences } from "@/lib/supabase/preferences-queries";
 import { fetchUserProfile, saveUserProfile } from "@/lib/supabase/profile-queries";
 import { signedProfilePhotoUrl, uploadProfilePhoto } from "@/lib/supabase/profile-storage";
-import { removeNoticeImagesQuietly } from "@/lib/supabase/notice-storage";
+import {
+  removeNoticeImagesQuietly,
+  signedNoticeUrl,
+  uploadNoticeImage,
+} from "@/lib/supabase/notice-storage";
 import {
   removeScreenshotsQuietly,
   screenshotPaths,
@@ -168,7 +172,16 @@ export interface ReadPictures {
   gone: number;
 }
 
-/** Downloads the trade screenshots (with their previews) and the profile photo. */
+/** Every picture path used by the notices and the wiki (each once). */
+function noticePicturePaths(data: BackupData): string[] {
+  const paths = [
+    ...data.notices.flatMap((n) => [...n.images, ...n.parts.flatMap((part) => part.images)]),
+    ...data.wiki.flatMap((entry) => entry.images),
+  ];
+  return [...new Set(paths)];
+}
+
+/** Downloads the trade, notice and wiki screenshots (with their previews) and the profile photo. */
 export async function readPictures(
   data: BackupData,
   onProgress: (done: number, total: number) => void,
@@ -181,20 +194,24 @@ export async function readPictures(
   if (data.profile?.avatarKind === "photo" && data.profile.avatarPath) {
     jobs.push({ kind: "profile", path: data.profile.avatarPath });
   }
+  // Market Notices and the Wiki keep their pictures in the same private bucket.
+  for (const path of noticePicturePaths(data)) jobs.push({ kind: "notice", path });
 
   const pictures: PictureFile[] = [];
   let done = 0;
   let gone = 0;
   onProgress(0, jobs.length);
   await mapLimit(jobs, 5, async (job) => {
-    const trade = job.kind === "trade";
-    const { bytes, gone: isGone } = await bytesOf(() =>
-      trade ? signedScreenshotUrl(job.path) : signedProfilePhotoUrl(job.path),
-    );
+    const signer = (path: string) =>
+      job.kind === "trade"
+        ? signedScreenshotUrl(path)
+        : job.kind === "notice"
+          ? signedNoticeUrl(path)
+          : signedProfilePhotoUrl(path);
+    const { bytes, gone: isGone } = await bytesOf(() => signer(job.path));
     if (bytes) {
-      const thumb = trade
-        ? (await bytesOf(() => signedScreenshotUrl(thumbPath(job.path)))).bytes
-        : null;
+      const thumb =
+        job.kind === "profile" ? null : (await bytesOf(() => signer(thumbPath(job.path)))).bytes;
       pictures.push({ kind: job.kind, path: job.path, bytes, thumb });
     } else if (isGone) {
       gone += 1;
@@ -244,6 +261,28 @@ export async function restoreBackupData(
       moved.set(p.path, path);
     },
   );
+  const noticeMoved = new Map<string, string>();
+  await mapLimit(
+    pictures.filter((p) => p.kind === "notice"),
+    4,
+    async (p) => {
+      const type = imageTypeOf(p.path);
+      const thumb = p.thumb ? new Blob([new Uint8Array(p.thumb)], { type: "image/jpeg" }) : null;
+      const path = await uploadNoticeImage(
+        userId,
+        new Blob([new Uint8Array(p.bytes)], { type }),
+        thumb,
+      );
+      noticeMoved.set(p.path, path);
+    },
+  );
+  const repoint = (paths: string[]) => paths.map((path) => noticeMoved.get(path) ?? path);
+  const notices = data.notices.map((n) => ({
+    ...n,
+    images: repoint(n.images),
+    parts: n.parts.map((part) => ({ ...part, images: repoint(part.images) })),
+  }));
+  const wiki = data.wiki.map((entry) => ({ ...entry, images: repoint(entry.images) }));
   const photo = pictures.find((p) => p.kind === "profile");
   const photoPath = photo
     ? await uploadProfilePhoto(
@@ -277,8 +316,8 @@ export async function restoreBackupData(
   await savePlaybookSettings(data.playbookSettings);
 
   await saveLife(data.life);
-  for (const notice of data.notices) await upsertNotice(notice);
-  await upsertWiki(data.wiki);
+  for (const notice of notices) await upsertNotice(notice);
+  await upsertWiki(wiki);
   await upsertNotebookFolders(data.notebookFolders);
   await upsertNotebookEntries(data.notebookEntries);
 

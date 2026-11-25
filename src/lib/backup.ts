@@ -49,8 +49,8 @@ export interface BackupData {
 
 /** Which picture file in the .zip belongs to which stored path. */
 export interface PictureRef {
-  /** "trade" = a trade screenshot, "profile" = the profile photo. */
-  kind: "trade" | "profile";
+  /** "trade" = a trade screenshot, "profile" = the profile photo, "notice" = a Market Notices or Wiki picture. */
+  kind: "trade" | "profile" | "notice";
   /** The path it had when the backup was made. */
   path: string;
   /** The file's name inside the .zip. */

@@ -73,7 +73,9 @@ export function unpackBackupZip(bytes: Uint8Array): UnpackedBackup {
   const pictures: PictureFile[] = [];
   for (const ref of Array.isArray(refs) ? (refs as PictureRef[]) : []) {
     const bytesOf = entries[ref.file];
-    if (!bytesOf || (ref.kind !== "trade" && ref.kind !== "profile")) continue;
+    if (!bytesOf || (ref.kind !== "trade" && ref.kind !== "profile" && ref.kind !== "notice")) {
+      continue;
+    }
     pictures.push({
       kind: ref.kind,
       path: ref.path,
