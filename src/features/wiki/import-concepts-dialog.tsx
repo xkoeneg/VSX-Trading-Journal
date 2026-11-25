@@ -55,7 +55,7 @@ function ImportForm({
           {all ? "Select none" : "Select all"}
         </button>
       </div>
-      <ul className="grid gap-2">
+      <ul className="grid grid-cols-1 gap-2">
         {concepts.map((c) => {
           const on = picked.has(c.title);
           return (

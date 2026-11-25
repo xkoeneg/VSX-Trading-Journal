@@ -22,7 +22,7 @@ export function WikiCriteria({
   const done = rules.filter((_, i) => checked.includes(i)).length;
   const all = done === rules.length;
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <div className="flex items-center gap-3">
         <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
           <div
@@ -47,7 +47,7 @@ export function WikiCriteria({
           </button>
         )}
       </div>
-      <ul className="grid gap-2">
+      <ul className="grid grid-cols-1 gap-2">
         {rules.map((rule, i) => {
           const on = checked.includes(i);
           return (

@@ -121,8 +121,8 @@ export function WikiPage() {
             </div>
           </div>
         ) : (
-          <div className="grid gap-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="grid grid-cols-1 gap-4">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <WikiCategoryTabs
                   tabs={tabs}
