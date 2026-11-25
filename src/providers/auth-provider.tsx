@@ -1,4 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import type { Session, SupabaseClient, User } from "@supabase/supabase-js";
 import {
   createContext,
@@ -6,6 +7,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -38,7 +40,9 @@ const AuthContext = createContext<AuthContextValue | null>(null);
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [state, setState] = useState<AuthState>({ status: "loading" });
+  const prevStatus = useRef<AuthState["status"]>(state.status);
 
   useEffect(() => {
     let supabase: SupabaseClient;
@@ -67,6 +71,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data } = supabase.auth.onAuthStateChange((_event, session) => apply(session));
     return () => data.subscription.unsubscribe();
   }, []);
+
+  // When someone goes from signed-in to signed-out (manual logout, expired session, logout in
+  // another tab), reset the URL to the dashboard so the next login starts there instead of on
+  // the page they left. Only the transition counts: a fresh load that is signed-out keeps its
+  // URL, so deep links still work.
+  useEffect(() => {
+    if (prevStatus.current === "signed-in" && state.status === "signed-out") {
+      void navigate({ to: "/", replace: true });
+    }
+    prevStatus.current = state.status;
+  }, [state.status, navigate]);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const { error } = await getSupabase().auth.signInWithPassword({ email, password });
