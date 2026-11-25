@@ -121,27 +121,51 @@ async function mapLimit<T>(
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 }
 
-async function fetchBytes(url: string): Promise<Uint8Array | null> {
-  try {
-    const response = await fetch(url);
-    return response.ok ? new Uint8Array(await response.arrayBuffer()) : null;
-  } catch {
-    return null;
-  }
+/** True when Supabase Storage says the object doesn't exist (not a network or auth failure). */
+function isNotFound(error: unknown): boolean {
+  const e = error as { message?: unknown; statusCode?: unknown; status?: unknown } | null;
+  const code = String(e?.statusCode ?? e?.status ?? "");
+  const message = typeof e?.message === "string" ? e.message : "";
+  return code === "404" || /not found|does not exist/i.test(message);
 }
 
-const bytesOf = async (getUrl: () => Promise<string>): Promise<Uint8Array | null> => {
-  try {
-    return await fetchBytes(await getUrl());
-  } catch {
-    return null;
+/** `gone` = the file is not in storage any more (nothing to lose); otherwise it just failed. */
+interface Fetched {
+  bytes: Uint8Array | null;
+  gone: boolean;
+}
+
+async function fetchBytes(url: string): Promise<Fetched> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return { bytes: new Uint8Array(await response.arrayBuffer()), gone: false };
+      if (response.status === 404) return { bytes: null, gone: true };
+    } catch {
+      /* network hiccup: try once more */
+    }
   }
+  return { bytes: null, gone: false };
+}
+
+const bytesOf = async (getUrl: () => Promise<string>): Promise<Fetched> => {
+  let url: string;
+  try {
+    url = await getUrl();
+  } catch (error) {
+    // Only "object not found" means the file is really gone. A network or session error must NOT
+    // count as gone, or a picture that still exists could be erased without being backed up.
+    return { bytes: null, gone: isNotFound(error) };
+  }
+  return fetchBytes(url);
 };
 
 export interface ReadPictures {
   pictures: PictureFile[];
-  /** Pictures that are in the data but couldn't be downloaded. */
+  /** Pictures that are in the data, still in storage, but couldn't be downloaded. */
   missing: number;
+  /** Pictures whose row exists but whose file is already gone from storage (nothing to back up). */
+  gone: number;
 }
 
 /** Downloads the trade screenshots (with their previews) and the profile photo. */
@@ -160,20 +184,25 @@ export async function readPictures(
 
   const pictures: PictureFile[] = [];
   let done = 0;
+  let gone = 0;
   onProgress(0, jobs.length);
   await mapLimit(jobs, 5, async (job) => {
     const trade = job.kind === "trade";
-    const bytes = await bytesOf(() =>
+    const { bytes, gone: isGone } = await bytesOf(() =>
       trade ? signedScreenshotUrl(job.path) : signedProfilePhotoUrl(job.path),
     );
     if (bytes) {
-      const thumb = trade ? await bytesOf(() => signedScreenshotUrl(thumbPath(job.path))) : null;
+      const thumb = trade
+        ? (await bytesOf(() => signedScreenshotUrl(thumbPath(job.path)))).bytes
+        : null;
       pictures.push({ kind: job.kind, path: job.path, bytes, thumb });
+    } else if (isGone) {
+      gone += 1;
     }
     done += 1;
     onProgress(done, jobs.length);
   });
-  return { pictures, missing: jobs.length - pictures.length };
+  return { pictures, missing: jobs.length - pictures.length - gone, gone };
 }
 
 /** Empties one of the user's tables (the database only lets a user touch their own rows). */

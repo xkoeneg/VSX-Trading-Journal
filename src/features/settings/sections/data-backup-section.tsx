@@ -132,6 +132,11 @@ export function DataBackupSection() {
         );
         return;
       }
+      if (before.gone > 0) {
+        toast.info(
+          `${before.gone} ${before.gone === 1 ? "picture was" : "pictures were"} already gone from storage, skipped.`,
+        );
+      }
       saveFile(
         `vsx-before-reset-${fileStamp()}.${before.extension}`,
         before.content,
