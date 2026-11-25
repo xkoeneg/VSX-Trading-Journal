@@ -1,0 +1,31 @@
+# Paste into the docs (then delete this file)
+
+## docs/DESIGN_SYSTEM.md → under "Feature components"
+
+Feature components (`features/notebook/`): `NotebookPage` (the library is, top to bottom: `QuickCapture`, `NotebookStatsRow`, `FolderBar`, `NotesGallery`; opening a note opens `NoteEditor` as a big modal on top of the library),
+`QuickCapture` (a `glass` card with a soft green wash: a capture input (Enter saves a note into the open folder without leaving the page, toast with "Open") and template starter chips),
+`NotebookStatsRow` (four `surface-inset` tiles: notes, edited this week, words written, reminders with an overdue count),
+`FolderBar` (smart views + folders as chips like the Wiki categories, colour dot and count; each folder chip has `RowActions` with `EditAction` (opens `FolderDialog`: rename / nest with "/" / colour) and `DeleteAction`; drag a chip onto a sibling to reorder via `useDragReorder`; opening a folder with sub-folders shows them as a second row "Trading ›"; "New folder" chip opens a popover, "/" nests),
+`NotesGallery` (one `SectionCard`: title + count, Select / Filter by tag / Sort / Grid-List in the card action, a search row, "Pinned" and "Notes" groups in a CSS-columns masonry, `Pager` after 9; Select mode has a bulk bar (Move, Delete); in Recently deleted: Restore / Delete forever per note, a "Deleted folders" block and Empty trash),
+`NoteCard` (the note's first picture as the cover, 2px bar in the note colour, title, a REAL preview of the note via `previewHtmlOf` + `.notebook-preview` (headings, lists, quotes, checklists as inert boxes, faded at the bottom), footer with folder / tags / date; pinned notes get a soft primary outline; its actions are `RowActions` like every row: pin and favorite (extra `RowAction`s), `EditAction` (opens the note) and `DeleteAction`; the card / row has `group/actions`) and `NoteRow` (the List view),
+`NoteEditor` (a big modal over the library, like the strategy view: `ModalShell size="xl"` widened to `sm:max-w-6xl` and `h-[92dvh]`, so only the note body scrolls; header = icon, note title, a save-status dot (green saved / amber pulsing saving) and pin / star / more / delete (in the trash: Restore + Delete forever); under it the title input and `NoteMeta` pills = folder / colour / reminder (`DateTimePicker`) / tags, then the `EditorToolbar` as grouped trays (history, style / font / size, bold…, colours, lists, align, link / picture) with a green tint on the active format, then the contentEditable body, then a footer with word count and reading time; a new note focuses the title, an existing one puts the caret at the end of the body; autosave 500 ms, at once on blur, Ctrl+S, closing and any meta change),
+`useRichEditor` (execCommand wrapper: remembers the selection for menus, real px font sizes (<font size=7> is swapped for a <span style>), toolbar state follows the cursor), `notebook.css` (list bullets, headings, quote, checklist, picture block and the card preview: Tailwind's reset removes them).
+The note body is HTML; pictures are `<img data-path="…">` (path in the private `notice-images` bucket, a fresh signed link is put in `src` when the note opens and removed again on save). Pasted non-picture content is flattened to plain text. `sanitizeHtml` (`lib/notebook-html.ts`) drops scripts, `on…` attributes and `javascript:` links before a body is shown or printed.
+Deleting a note or folder moves it to Recently deleted (`deleted_at`); only "Delete forever" and "Empty trash" remove rows, and then the pictures no other note uses are deleted from storage.
+
+## docs/PROGRESS.md → under "Done"
+
+- **Notebook built** (`features/notebook/`, replaces the placeholder). Everything the old Notebook had: nested coloured folders (reorder, delete to trash, restore, delete forever), All notes / Favorites / Recently deleted, search, tag filter, sort, List / Grid, pin, favorite, duplicate, bulk move / delete, 4 templates, reminders with an overdue mark, note colour, export .txt, copy text, print, autosave, and the rich editor (style, font, px size, bold / italic / underline / strike, text colour, highlight, quote, lists, checklist, align, link, undo / redo, pictures by button or paste). Pictures are now files in storage (the old one stored them inside the note). Data: `notebook_entries` and `notebook_folders`, `useNotebook`.
+
+## docs/PROGRESS.md → under "SQL that must be run"
+
+16. `notebook.sql` (notes + folders tables; run `market-notices.sql` first because note pictures live in its `notice-images` bucket.)
+
+## Edit / delete (rule check)
+
+Every card and row of Notices, Wiki and Notebook uses `RowActions` + `EditAction` / `DeleteAction` with `group/actions` on the card (notice card, wiki card (+ a pin `RowAction`), note card / row (+ pin and favorite `RowAction`s), folder chip). Delete only asks: the page opens a `ConfirmDialog`. The read views and the note editor are "a single subject": their Edit / Delete are always visible in the header, as in the strategy view. Folder rename = `renameFolder` in `useNotebook` (sub-folders and notes follow).
+
+## Phone layout (below `sm`, 640px)
+
+`NoteEditor` is a full-screen sheet on a phone instead of the big modal (`useIsPhone`): a 48px top bar (back arrow, save status, "⋯" menu with pin / favorite / duplicate / export / copy / print / delete), then the title, a one-line "Details" row that opens `NoteMeta` (folder, colour, reminder, tags), the note, and the `PhoneToolbar` docked at the bottom (undo, B, I, U, bullets, checklist, picture on one row; "More" holds styles, strikethrough, numbers, quote, align, sizes, colours, highlight, link; 40px buttons that never take focus from the note, so the keyboard stays open). The sheet is sized to `window.visualViewport` (`useVisualViewport`), so the toolbar always sits right above the on-screen keyboard. The note text is 16px on phones (smaller makes iOS zoom the page). The same `contentEditable` element is re-filled with the latest text if the layout switches between phone and desktop (`attachBody`).
+Library on a phone: the stats row is hidden, the template chips and the folder chips are single rows that scroll sideways, folder edit / delete only show on the open chip, note cards keep just edit + delete (pin and favorite are in the note's menu), "New note" is a round + button at the bottom right instead of the page action.

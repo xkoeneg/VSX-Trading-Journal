@@ -1,0 +1,44 @@
+/*
+ * Theme change animation (see lib/theme-transition.ts). The new look is drawn over the old one and
+ * revealed as a growing circle, so the browser's own cross-fade of the two is switched off.
+ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+/* Browsers without View Transitions: a short colour fade, only while the theme changes. */
+.theme-fading,
+.theme-fading *,
+.theme-fading *::before,
+.theme-fading *::after {
+  transition:
+    background-color 300ms ease,
+    border-color 300ms ease,
+    color 300ms ease,
+    fill 300ms ease,
+    stroke 300ms ease !important;
+}
+
+/*
+ * The skeleton hand of the Settings theme change (lib/theme-hand-transition.ts) is its own layer,
+ * named `theme-hand`, so it is left out of the page's before / after pictures (otherwise it would
+ * freeze in them). Only its live "new" picture is shown, with no animation of its own: the hand
+ * moves by itself.
+ */
+::view-transition-group(theme-hand),
+::view-transition-image-pair(theme-hand),
+::view-transition-new(theme-hand) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(theme-hand) {
+  display: none;
+}

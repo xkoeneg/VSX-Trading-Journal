@@ -1,0 +1,170 @@
+/* The note body (a contentEditable). Tailwind's reset removes list bullets and heading sizes, so they are set here. */
+.notebook-body {
+  outline: none;
+  min-height: 100%;
+  font-size: 15px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+.notebook-body[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  color: var(--muted-foreground);
+  pointer-events: none;
+  position: absolute;
+}
+.notebook-body h1 {
+  font-size: 1.7em;
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 0.9em 0 0.35em;
+}
+.notebook-body h2 {
+  font-size: 1.4em;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 0.8em 0 0.3em;
+}
+.notebook-body h3 {
+  font-size: 1.15em;
+  font-weight: 600;
+  margin: 0.8em 0 0.25em;
+}
+.notebook-body blockquote {
+  border-left: 3px solid var(--primary);
+  margin: 0.6em 0;
+  padding-left: 0.9em;
+  color: var(--muted-foreground);
+}
+.notebook-body ul {
+  list-style: disc;
+  padding-left: 1.5em;
+  margin: 0.3em 0;
+}
+.notebook-body ol {
+  list-style: decimal;
+  padding-left: 1.5em;
+  margin: 0.3em 0;
+}
+.notebook-body a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.notebook-body .notebook-checklist-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55em;
+  margin: 0.2em 0;
+}
+.notebook-body .notebook-checklist-item input {
+  margin-top: 0.4em;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+.notebook-body .notebook-checklist-item input:checked + span {
+  text-decoration: line-through;
+  color: var(--muted-foreground);
+}
+.notebook-body .notebook-image-block {
+  position: relative;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.6em 0;
+}
+.notebook-body .notebook-image-block img {
+  display: block;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+.notebook-body .notebook-image-delete {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: rgb(0 0 0 / 0.7);
+  color: #fff;
+  font-size: 1rem;
+  line-height: 1.5rem;
+  text-align: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.notebook-body .notebook-image-block:hover .notebook-image-delete {
+  opacity: 1;
+}
+@media (pointer: coarse) {
+  .notebook-body .notebook-image-delete {
+    opacity: 1;
+  }
+}
+
+/* The small read-only preview of a note on its card: same look as the editor, only smaller. */
+.notebook-preview {
+  position: relative;
+  max-height: 9.5rem;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+  -webkit-mask-image: linear-gradient(to bottom, #000 62%, transparent);
+  mask-image: linear-gradient(to bottom, #000 62%, transparent);
+}
+.notebook-preview > :first-child {
+  margin-top: 0;
+}
+.notebook-preview h1,
+.notebook-preview h2,
+.notebook-preview h3 {
+  color: var(--foreground);
+  font-size: 1em;
+  font-weight: 600;
+  margin: 0.55em 0 0.15em;
+}
+.notebook-preview ul {
+  list-style: disc;
+  padding-left: 1.2em;
+}
+.notebook-preview ol {
+  list-style: decimal;
+  padding-left: 1.2em;
+}
+.notebook-preview blockquote {
+  border-left: 2px solid var(--primary);
+  padding-left: 0.7em;
+  margin: 0.3em 0;
+}
+.notebook-preview a {
+  color: inherit;
+  text-decoration: underline;
+}
+.notebook-preview .notebook-checklist-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5em;
+  margin: 0.15em 0;
+  pointer-events: none;
+}
+.notebook-preview .notebook-checklist-item input {
+  margin-top: 0.3em;
+  accent-color: var(--primary);
+}
+.notebook-preview .notebook-checklist-item input:checked + span {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+
+/* On a phone the note text is 16px: smaller text makes iOS zoom the page when the note is tapped. */
+@media (max-width: 639px) {
+  .notebook-body {
+    font-size: 16px;
+  }
+}

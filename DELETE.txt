@@ -1,0 +1,4 @@
+Delete these 3 files (they moved to src/components/common/):
+src/features/playbook/accent-tile.tsx
+src/features/playbook/icon-picker.tsx
+src/features/playbook/playbook-icons.ts
