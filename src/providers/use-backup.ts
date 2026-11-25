@@ -24,6 +24,8 @@ export interface MadeBackup {
   content: string | Uint8Array;
   /** Pictures that couldn't be downloaded (their rows are still in the backup). */
   missing: number;
+  /** Pictures whose file was already gone from storage (skipped, nothing to lose). */
+  gone: number;
 }
 
 /**
@@ -51,6 +53,7 @@ export function useBackup() {
           extension: "json",
           content: JSON.stringify(buildBackup(data), null, 2),
           missing: 0,
+          gone: 0,
         };
       }
       const read = await readPictures(data, onProgress);
@@ -58,6 +61,7 @@ export function useBackup() {
         extension: "zip",
         content: packBackupZip(data, read.pictures),
         missing: read.missing,
+        gone: read.gone,
       };
     },
     [],
