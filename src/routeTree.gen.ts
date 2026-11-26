@@ -17,6 +17,7 @@ import { Route as NotebookRouteImport } from './routes/notebook'
 import { Route as NoticesRouteImport } from './routes/notices'
 import { Route as PlaybookRouteImport } from './routes/playbook'
 import { Route as TradesRouteImport } from './routes/trades'
+import { Route as TrayRouteImport } from './routes/tray'
 import { Route as WikiRouteImport } from './routes/wiki'
 
 const IndexRoute = IndexRouteImport.update({
@@ -59,6 +60,11 @@ const TradesRoute = TradesRouteImport.update({
   path: '/trades',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TrayRoute = TrayRouteImport.update({
+  id: '/tray',
+  path: '/tray',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WikiRoute = WikiRouteImport.update({
   id: '/wiki',
   path: '/wiki',
@@ -74,6 +80,7 @@ export interface FileRoutesByFullPath {
   '/notices': typeof NoticesRoute
   '/playbook': typeof PlaybookRoute
   '/trades': typeof TradesRoute
+  '/tray': typeof TrayRoute
   '/wiki': typeof WikiRoute
 }
 export interface FileRoutesByTo {
@@ -85,6 +92,7 @@ export interface FileRoutesByTo {
   '/notices': typeof NoticesRoute
   '/playbook': typeof PlaybookRoute
   '/trades': typeof TradesRoute
+  '/tray': typeof TrayRoute
   '/wiki': typeof WikiRoute
 }
 export interface FileRoutesById {
@@ -97,6 +105,7 @@ export interface FileRoutesById {
   '/notices': typeof NoticesRoute
   '/playbook': typeof PlaybookRoute
   '/trades': typeof TradesRoute
+  '/tray': typeof TrayRoute
   '/wiki': typeof WikiRoute
 }
 export interface FileRouteTypes {
@@ -110,6 +119,7 @@ export interface FileRouteTypes {
     | '/notices'
     | '/playbook'
     | '/trades'
+    | '/tray'
     | '/wiki'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -121,6 +131,7 @@ export interface FileRouteTypes {
     | '/notices'
     | '/playbook'
     | '/trades'
+    | '/tray'
     | '/wiki'
   id:
     | '__root__'
@@ -132,6 +143,7 @@ export interface FileRouteTypes {
     | '/notices'
     | '/playbook'
     | '/trades'
+    | '/tray'
     | '/wiki'
   fileRoutesById: FileRoutesById
 }
@@ -144,6 +156,7 @@ export interface RootRouteChildren {
   NoticesRoute: typeof NoticesRoute
   PlaybookRoute: typeof PlaybookRoute
   TradesRoute: typeof TradesRoute
+  TrayRoute: typeof TrayRoute
   WikiRoute: typeof WikiRoute
 }
 
@@ -205,6 +218,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TradesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tray': {
+      id: '/tray'
+      path: '/tray'
+      fullPath: '/tray'
+      preLoaderRoute: typeof TrayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/wiki': {
       id: '/wiki'
       path: '/wiki'
@@ -224,6 +244,7 @@ const rootRouteChildren: RootRouteChildren = {
   NoticesRoute: NoticesRoute,
   PlaybookRoute: PlaybookRoute,
   TradesRoute: TradesRoute,
+  TrayRoute: TrayRoute,
   WikiRoute: WikiRoute,
 }
 export const routeTree = rootRouteImport

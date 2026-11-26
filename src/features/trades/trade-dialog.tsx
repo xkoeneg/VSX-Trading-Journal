@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { TrendingUp } from "lucide-react";
+import { PictureInPicture2, TrendingUp } from "lucide-react";
+import { HeaderAction } from "@/components/common/header-actions";
 import { ModalActions, ModalForm } from "@/components/common/modal-parts";
 import { ModalShell } from "@/components/common/modal-shell";
 import { notifyDailyLoss } from "@/features/trades/daily-loss-toast";
@@ -12,6 +13,7 @@ import { cycleStartOf, dailyLossAlert } from "@/lib/account";
 import { pastedImages, tradingViewLink } from "@/lib/chart-paste";
 import { makeThumbnail } from "@/lib/image-thumbnail";
 import { removeScreenshotsQuietly, uploadScreenshot } from "@/lib/supabase/storage";
+import { openTrayWindow, useDesktopApp } from "@/lib/desktop";
 import { parseTradeForm } from "@/lib/trade-form";
 import { nextTradeNumber } from "@/lib/trades";
 import { useAccounts } from "@/providers/accounts-provider";
@@ -177,6 +179,7 @@ export function TradeDialog({
   trade?: Trade | null | undefined;
 }) {
   const editing = trade ?? null;
+  const desktop = useDesktopApp() === "yes";
   return (
     <ModalShell
       open={open}
@@ -186,6 +189,16 @@ export function TradeDialog({
       title={editing ? "Edit trade" : "Log a new trade"}
       description={
         editing ? "Update the details of this trade." : "Record the details while they're fresh."
+      }
+      actions={
+        editing && desktop ? (
+          <HeaderAction
+            icon={PictureInPicture2}
+            label="Open chart window"
+            title="Open the small chart window for this trade"
+            onClick={() => openTrayWindow(editing.id)}
+          />
+        ) : undefined
       }
     >
       <TradeForm trade={editing} onClose={() => onOpenChange(false)} />
