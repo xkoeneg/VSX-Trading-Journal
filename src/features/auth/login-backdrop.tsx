@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /** Fades the edges of a layer away (the line dissolves, the grid thins out toward the sides). */
@@ -17,8 +17,21 @@ const CURVE =
 const RUN_SECONDS = "10s";
 const RUN_KEY_TIMES = "0;0.8;1";
 const FADE_KEY_TIMES = "0;0.06;0.76;0.88;1";
-/** When (of one run) the arrow gets into the light behind the card, is fully in, starts to leave, and is out. */
-const GLOW_KEY_TIMES = "0;0.228;0.304;0.48;0.554;1";
+/** The same run in milliseconds, for the glow behind the card (it is a plain layer, see `LoginBackdrop`). */
+const RUN_MS = 10_000;
+/**
+ * The green that mixes into the light behind the card: nothing at rest, it fades in when the arrow
+ * gets into the light (23% of a run), stays while the arrow is inside, and fades out after it left.
+ * Only `opacity` changes, so the phone's graphics chip does it without redrawing anything.
+ */
+const GLOW_FRAMES: Keyframe[] = [
+  { opacity: 0, offset: 0 },
+  { opacity: 0, offset: 0.228 },
+  { opacity: 0.07, offset: 0.304 },
+  { opacity: 0.07, offset: 0.48 },
+  { opacity: 0, offset: 0.554 },
+  { opacity: 0, offset: 1 },
+];
 
 /** True unless the person asked their device for less motion (then the arrow is not drawn). */
 function useMotionAllowed() {
@@ -33,25 +46,7 @@ function useMotionAllowed() {
   return allowed;
 }
 
-/**
- * The green that mixes into the light behind the card: nothing at rest, it fades in as the arrow
- * gets into the light, stays while the arrow is inside, and fades out when the arrow has left.
- */
-function CenterGlow() {
-  return (
-    <ellipse cx={600} cy={300} rx={330} ry={290} fill="url(#login-glow)" opacity={0}>
-      <animate
-        attributeName="opacity"
-        values="0;0;0.07;0.07;0;0"
-        keyTimes={GLOW_KEY_TIMES}
-        dur={RUN_SECONDS}
-        repeatCount="indefinite"
-      />
-    </ellipse>
-  );
-}
-
-/** A green arrow with a short glowing tail that climbs the curve again and again. Lives inside the curve's <svg>. */
+/** A green arrow with a short glowing tail that climbs the curve again and again. Lives in its own <svg> layer (see `LoginBackdrop`). */
 function RunningArrow() {
   return (
     <g>
@@ -81,7 +76,8 @@ function RunningArrow() {
           repeatCount="indefinite"
         />
       </path>
-      <g opacity={0} style={{ filter: "drop-shadow(0 0 6px var(--primary))" }}>
+      <g opacity={0}>
+        <circle cx={-12} cy={0} r={22} fill="url(#login-arrow-glow)" />
         <path d="M0 0 L-24 -13 L-15 0 L-24 13 Z" className="fill-primary" />
         <animateMotion
           path={CURVE}
@@ -130,9 +126,43 @@ function GhostCard({ className, children }: { className: string; children: React
  */
 export function LoginBackdrop() {
   const moving = useMotionAllowed();
+  const glow = useRef<HTMLDivElement>(null);
+  const arrow = useRef<SVGSVGElement>(null);
+
+  // The glow and the arrow start together (and again when the tab comes back), so they stay in step.
+  useEffect(() => {
+    const glowEl = glow.current;
+    if (!moving || !glowEl || typeof glowEl.animate !== "function") return;
+    const run = glowEl.animate(GLOW_FRAMES, { duration: RUN_MS, iterations: Infinity });
+    const restart = () => {
+      const svg = arrow.current;
+      if (svg && typeof svg.setCurrentTime === "function") svg.setCurrentTime(0);
+      run.currentTime = 0;
+    };
+    const onVisible = () => {
+      if (!document.hidden) restart();
+    };
+    restart();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      run.cancel();
+    };
+  }, [moving]);
+
   return (
-    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-      <div className="absolute top-1/2 left-1/2 size-[40rem] max-w-[140vw] -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/[0.04] blur-3xl" />
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-0 -z-10 overflow-hidden [container-type:size]"
+    >
+      {/* The soft light behind the card: a plain gradient (a big blur costs a lot on a phone). */}
+      <div
+        className="absolute top-1/2 left-1/2 size-[56rem] max-w-[196vw] -translate-x-1/2 -translate-y-1/2 rounded-full"
+        style={{
+          backgroundImage:
+            "radial-gradient(closest-side, color-mix(in oklab, var(--foreground) 4%, transparent) 0%, color-mix(in oklab, var(--foreground) 4%, transparent) 42%, color-mix(in oklab, var(--foreground) 2%, transparent) 71%, transparent 100%)",
+        }}
+      />
 
       <div
         className="absolute inset-0"
@@ -143,6 +173,21 @@ export function LoginBackdrop() {
           ...masked(FADE_RADIAL),
         }}
       />
+
+      {moving && (
+        <div
+          ref={glow}
+          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-[50%]"
+          style={{
+            // The old ellipse (660 x 580 in the 1200 x 600 box) at the same scale as the curve.
+            width: "calc(max(100cqw / 1200, 100cqh / 600) * 660)",
+            height: "calc(max(100cqw / 1200, 100cqh / 600) * 580)",
+            opacity: 0,
+            backgroundImage:
+              "radial-gradient(closest-side, var(--primary), color-mix(in oklab, var(--primary) 0%, transparent))",
+          }}
+        />
+      )}
 
       <div className="absolute inset-0" style={masked(FADE_X)}>
         <svg
@@ -155,12 +200,7 @@ export function LoginBackdrop() {
               <stop offset="0" style={{ stopColor: "var(--foreground)", stopOpacity: 0.06 }} />
               <stop offset="1" style={{ stopColor: "var(--foreground)", stopOpacity: 0 }} />
             </linearGradient>
-            <radialGradient id="login-glow">
-              <stop offset="0" style={{ stopColor: "var(--primary)", stopOpacity: 1 }} />
-              <stop offset="1" style={{ stopColor: "var(--primary)", stopOpacity: 0 }} />
-            </radialGradient>
           </defs>
-          {moving && <CenterGlow />}
           <path d={`${CURVE} L1200 600 L0 600 Z`} fill="url(#login-curve-fill)" />
           <path
             d={CURVE}
@@ -171,9 +211,28 @@ export function LoginBackdrop() {
             vectorEffect="non-scaling-stroke"
             className="stroke-foreground/20"
           />
-          {moving && <RunningArrow />}
         </svg>
       </div>
+
+      {/* The moving part is its own layer, so only this small piece is redrawn while it runs. */}
+      {moving && (
+        <div className="absolute inset-0" style={{ ...masked(FADE_X), transform: "translateZ(0)" }}>
+          <svg
+            ref={arrow}
+            viewBox="0 0 1200 600"
+            preserveAspectRatio="xMidYMid slice"
+            className="absolute inset-0 size-full"
+          >
+            <defs>
+              <radialGradient id="login-arrow-glow">
+                <stop offset="0" style={{ stopColor: "var(--primary)", stopOpacity: 0.55 }} />
+                <stop offset="1" style={{ stopColor: "var(--primary)", stopOpacity: 0 }} />
+              </radialGradient>
+            </defs>
+            <RunningArrow />
+          </svg>
+        </div>
+      )}
 
       <div className="hidden xl:block">
         <GhostCard className="top-[12%] left-[7%] w-56 -rotate-3">
