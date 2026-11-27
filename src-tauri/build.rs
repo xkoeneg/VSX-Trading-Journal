@@ -8,6 +8,7 @@ fn main() {
             "window_is_pinned",
             "window_close",
             "window_drag",
+            "fetch_snapshot",
         ]),
     ))
     .expect("failed to run the Tauri build step");

@@ -12,6 +12,7 @@
     "allow-window-set-pinned",
     "allow-window-is-pinned",
     "allow-window-close",
-    "allow-window-drag"
+    "allow-window-drag",
+    "allow-fetch-snapshot"
   ]
 }

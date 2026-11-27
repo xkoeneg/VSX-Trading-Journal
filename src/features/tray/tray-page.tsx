@@ -22,8 +22,9 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { announceScreenshotsSaved } from "@/features/tray/tray-sync";
 import { TradeScreenshot as ShotImage } from "@/features/trades/trade-screenshot";
-import { pastedImages, readClipboard } from "@/lib/chart-paste";
-import { desktopInvoke, useDesktopApp, useInTauri } from "@/lib/desktop";
+import { loadSnapshot, pastedImages, readClipboard, tradingViewLink } from "@/lib/chart-paste";
+import type { TradingViewLink } from "@/lib/chart-paste";
+import { desktopInvoke, inTauri, useDesktopApp, useInTauri } from "@/lib/desktop";
 import { formatUsd } from "@/lib/format";
 import { makeThumbnail } from "@/lib/image-thumbnail";
 import {
@@ -200,30 +201,70 @@ function TrayBody() {
     [shots, userId],
   );
 
+  /**
+   * The picture behind a TradingView link (what Alt+S copies). The Windows app downloads it itself
+   * (the website cannot read it: the browser's cross-site rule); a browser only tries.
+   */
+  const pictureFromLink = useCallback(async (link: TradingViewLink): Promise<File | null> => {
+    if (inTauri()) {
+      try {
+        const bytes = await desktopInvoke<ArrayBuffer>("fetch_snapshot", { url: link.imageUrl });
+        return new File([bytes], `${link.id}.png`, { type: "image/png" });
+      } catch {
+        // fall through to the browser's own try
+      }
+    }
+    return loadSnapshot(link);
+  }, []);
+
+  /** Saves what is on the clipboard: pictures, or the picture behind a TradingView link. */
+  const addFromClipboard = useCallback(
+    async (images: File[], text: string, toTradeId: string, toTimeframe: TradeTimeframe) => {
+      if (images.length > 0) {
+        await addFiles(images, toTradeId, toTimeframe);
+        return;
+      }
+      const link = tradingViewLink(text);
+      if (!link) {
+        toast.message("No picture on the clipboard", {
+          description:
+            "In TradingView press Alt+S, or use the camera icon → Copy image, then Paste here.",
+        });
+        return;
+      }
+      setBusy(true);
+      const file = await pictureFromLink(link);
+      setBusy(false);
+      if (!file) {
+        toast.error(
+          "Couldn't download that TradingView snapshot. Use the camera icon → Copy image instead.",
+        );
+        return;
+      }
+      await addFiles([file], toTradeId, toTimeframe);
+    },
+    [addFiles, pictureFromLink],
+  );
+
   // Ctrl+V anywhere in this window adds the pictures on the clipboard to the chosen timeframe.
   useEffect(() => {
     if (tradeId === null) return;
     const onPaste = (e: ClipboardEvent) => {
       const images = pastedImages(e.clipboardData);
-      if (images.length === 0) return;
+      const text = e.clipboardData?.getData("text/plain") ?? "";
+      if (images.length === 0 && !tradingViewLink(text)) return;
       e.preventDefault();
-      void addFiles(images, tradeId, timeframe);
+      void addFromClipboard(images, text, tradeId, timeframe);
     };
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
-  }, [addFiles, tradeId, timeframe]);
+  }, [addFromClipboard, tradeId, timeframe]);
 
   async function pasteClick() {
     if (tradeId === null) return;
     try {
-      const { images } = await readClipboard();
-      if (images.length === 0) {
-        toast.message("No picture on the clipboard", {
-          description: "In TradingView: camera icon → Copy image, then press Paste here.",
-        });
-        return;
-      }
-      await addFiles(images, tradeId, timeframe);
+      const { images, text } = await readClipboard();
+      await addFromClipboard(images, text, tradeId, timeframe);
     } catch {
       toast.error("Couldn't read the clipboard. Allow it when asked, or press Ctrl+V instead.");
     }
@@ -363,8 +404,8 @@ function TrayBody() {
 
           {here.length === 0 ? (
             <p className="px-2 py-4 text-center text-xs text-muted-foreground">
-              No pictures here yet. In TradingView: camera icon → Copy image, then Paste (or
-              Ctrl+V).
+              No pictures here yet. In TradingView press Alt+S (or camera icon → Copy image), then
+              Paste (or Ctrl+V).
             </p>
           ) : (
             <div className="grid grid-cols-2 gap-2">

@@ -4,6 +4,8 @@
 //! deploy updates the app too. What the website cannot do by itself lives here: the small chart
 //! window that can stay on top of TradingView, and the key combination that shows or hides it.
 
+use std::time::Duration;
+
 use tauri::{
     AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
@@ -86,6 +88,43 @@ fn window_drag(window: WebviewWindow) -> Result<(), String> {
     window.start_dragging().map_err(|e| e.to_string())
 }
 
+/// The biggest snapshot picture the app will take (a chart picture is well under 1 MB).
+const MAX_SNAPSHOT_BYTES: usize = 15 * 1024 * 1024;
+
+/// Only TradingView's own snapshot pictures may be downloaded through this command.
+fn snapshot_url_allowed(url: &Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str() == Some("s3.tradingview.com")
+        && url.path().starts_with("/snapshots/")
+        && url.path().ends_with(".png")
+}
+
+/// Downloads a TradingView snapshot picture. The link TradingView's Alt+S puts on the clipboard
+/// points to one, and the website itself cannot read it (the browser's cross-site rule), so the
+/// app does. The picture goes back to the page as raw bytes.
+#[tauri::command]
+async fn fetch_snapshot(url: String) -> Result<tauri::ipc::Response, String> {
+    let url = Url::parse(&url).map_err(|_| "that is not a link".to_string())?;
+    if !snapshot_url_allowed(&url) {
+        return Err("only TradingView snapshot pictures can be downloaded".to_string());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        // A redirect could lead somewhere that is not TradingView's picture store.
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|e| e.to_string())?;
+    let response = client.get(url).send().await.map_err(|e| e.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("TradingView answered {}", response.status()));
+    }
+    let bytes = response.bytes().await.map_err(|e| e.to_string())?;
+    if bytes.len() > MAX_SNAPSHOT_BYTES {
+        return Err("that picture is too big".to_string());
+    }
+    Ok(tauri::ipc::Response::new(bytes.to_vec()))
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(
@@ -131,8 +170,41 @@ pub fn run() {
             window_set_pinned,
             window_is_pinned,
             window_close,
-            window_drag
+            window_drag,
+            fetch_snapshot
         ])
         .run(tauri::generate_context!())
         .expect("error while running the VSX Trading Journal app");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn allowed(url: &str) -> bool {
+        snapshot_url_allowed(&Url::parse(url).unwrap())
+    }
+
+    #[test]
+    fn allows_a_tradingview_snapshot_picture() {
+        assert!(allowed(
+            "https://s3.tradingview.com/snapshots/e/Ej3z4WAE.png"
+        ));
+    }
+
+    #[test]
+    fn refuses_anything_else() {
+        assert!(!allowed(
+            "http://s3.tradingview.com/snapshots/e/Ej3z4WAE.png"
+        ));
+        assert!(!allowed("https://example.com/snapshots/e/Ej3z4WAE.png"));
+        assert!(!allowed(
+            "https://s3.tradingview.com.evil.com/snapshots/e/a.png"
+        ));
+        assert!(!allowed("https://s3.tradingview.com/other/e/Ej3z4WAE.png"));
+        assert!(!allowed(
+            "https://s3.tradingview.com/snapshots/e/Ej3z4WAE.html"
+        ));
+        assert!(!allowed("https://www.tradingview.com/x/Ej3z4WAE/"));
+    }
 }
