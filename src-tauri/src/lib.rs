@@ -82,6 +82,29 @@ fn window_close(window: WebviewWindow) -> Result<(), String> {
     window.close().map_err(|e| e.to_string())
 }
 
+/// Minimizes the window that asked.
+#[tauri::command]
+fn window_minimize(window: WebviewWindow) -> Result<(), String> {
+    window.minimize().map_err(|e| e.to_string())
+}
+
+/// Maximizes the window that asked, or brings it back to its size when it already is.
+#[tauri::command]
+fn window_toggle_maximize(window: WebviewWindow) -> Result<(), String> {
+    let result = if window.is_maximized().map_err(|e| e.to_string())? {
+        window.unmaximize()
+    } else {
+        window.maximize()
+    };
+    result.map_err(|e| e.to_string())
+}
+
+/// Whether the window that asked is maximized (the page shows "restore" instead of "maximize").
+#[tauri::command]
+fn window_is_maximized(window: WebviewWindow) -> Result<bool, String> {
+    window.is_maximized().map_err(|e| e.to_string())
+}
+
 /// Starts moving the window that asked (the page calls it when its top strip is pressed).
 #[tauri::command]
 fn window_drag(window: WebviewWindow) -> Result<(), String> {
@@ -125,8 +148,17 @@ async fn fetch_snapshot(url: String) -> Result<tauri::ipc::Response, String> {
     Ok(tauri::ipc::Response::new(bytes.to_vec()))
 }
 
+/// Gives the journal window its own minimize / maximize / close buttons and a draggable top.
+/// The window has no Windows title bar; `window_frame.js` is added to every page it shows.
+fn window_frame_plugin<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("window-frame")
+        .js_init_script(include_str!("window_frame.js").to_string())
+        .build()
+}
+
 pub fn run() {
     tauri::Builder::default()
+        .plugin(window_frame_plugin())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
@@ -171,6 +203,9 @@ pub fn run() {
             window_is_pinned,
             window_close,
             window_drag,
+            window_minimize,
+            window_toggle_maximize,
+            window_is_maximized,
             fetch_snapshot
         ])
         .run(tauri::generate_context!())

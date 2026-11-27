@@ -8,12 +8,17 @@ import { NotificationBell } from "@/features/notifications/notification-bell";
 import { ImportTradesDialog } from "@/features/trades/import-trades-dialog";
 import { TradeDialog } from "@/features/trades/trade-dialog";
 
+/**
+ * In the Windows app the window has no title bar; its three buttons (minimize, maximize, close) sit
+ * in the top right corner over this bar, so the bar keeps that corner free (`data-vsx-app` is set
+ * on <html> by the app, see src-tauri/src/window_frame.js).
+ */
 export function TopBar() {
   const [newTradeOpen, setNewTradeOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/60 px-4 backdrop-blur-xl md:px-6">
+    <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-background/60 px-4 backdrop-blur-xl md:px-6 [html[data-vsx-app]_&]:pr-36">
       <SidebarTrigger />
       <AccountSelector />
       <div className="ml-auto flex items-center gap-2">

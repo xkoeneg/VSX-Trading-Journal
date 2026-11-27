@@ -13,6 +13,9 @@
     "allow-window-is-pinned",
     "allow-window-close",
     "allow-window-drag",
-    "allow-fetch-snapshot"
+    "allow-fetch-snapshot",
+    "allow-window-minimize",
+    "allow-window-toggle-maximize",
+    "allow-window-is-maximized"
   ]
 }

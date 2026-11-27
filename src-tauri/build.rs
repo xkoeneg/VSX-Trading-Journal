@@ -9,6 +9,9 @@ fn main() {
             "window_close",
             "window_drag",
             "fetch_snapshot",
+            "window_minimize",
+            "window_toggle_maximize",
+            "window_is_maximized",
         ]),
     ))
     .expect("failed to run the Tauri build step");
