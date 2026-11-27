@@ -1,0 +1,138 @@
+//! VSX Trading Journal for Windows.
+//!
+//! The app is a window around the journal website (the same one that runs on Vercel), so a
+//! deploy updates the app too. What the website cannot do by itself lives here: the small chart
+//! window that can stay on top of TradingView, and the key combination that shows or hides it.
+
+use tauri::{
+    AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+/// Label of the small chart window.
+const TRAY: &str = "tray";
+
+/// Shows or hides the chart window from anywhere in Windows: Ctrl + Alt + T.
+fn tray_shortcut() -> Shortcut {
+    Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyT)
+}
+
+/// The address of the chart window's page, on the same site the main window shows.
+fn tray_url(app: &AppHandle, trade_id: Option<&str>) -> Result<Url, String> {
+    let main = app
+        .get_webview_window("main")
+        .ok_or_else(|| "the main window is not open".to_string())?;
+    let mut url = main.url().map_err(|e| e.to_string())?;
+    url.set_path("/tray");
+    url.set_query(None);
+    url.set_fragment(None);
+    if let Some(id) = trade_id {
+        url.query_pairs_mut().append_pair("trade", id);
+    }
+    Ok(url)
+}
+
+/// Opens the chart window (or brings it to the front); with a trade it shows that trade.
+fn show_tray(app: &AppHandle, trade_id: Option<&str>) -> Result<(), String> {
+    let url = tray_url(app, trade_id)?;
+    if let Some(window) = app.get_webview_window(TRAY) {
+        if trade_id.is_some() {
+            window.navigate(url).map_err(|e| e.to_string())?;
+        }
+        window.show().map_err(|e| e.to_string())?;
+        window.set_focus().map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+    WebviewWindowBuilder::new(app, TRAY, WebviewUrl::External(url))
+        .title("VSX Charts")
+        .inner_size(360.0, 600.0)
+        .min_inner_size(300.0, 380.0)
+        // Only the card: the page draws its own thin top strip (drag, pin, close).
+        .decorations(false)
+        .always_on_top(true)
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Opens the chart window, for a trade when the journal says which one.
+// `async` on purpose: building a window inside a plain command can freeze Windows.
+#[tauri::command]
+async fn open_tray(app: AppHandle, trade_id: Option<String>) -> Result<(), String> {
+    show_tray(&app, trade_id.as_deref())
+}
+
+/// Turns "always on top" on or off for the window that asked.
+#[tauri::command]
+fn window_set_pinned(window: WebviewWindow, pinned: bool) -> Result<(), String> {
+    window.set_always_on_top(pinned).map_err(|e| e.to_string())
+}
+
+/// Whether the window that asked is on top of the other windows.
+#[tauri::command]
+fn window_is_pinned(window: WebviewWindow) -> Result<bool, String> {
+    window.is_always_on_top().map_err(|e| e.to_string())
+}
+
+/// Closes the window that asked.
+#[tauri::command]
+fn window_close(window: WebviewWindow) -> Result<(), String> {
+    window.close().map_err(|e| e.to_string())
+}
+
+/// Starts moving the window that asked (the page calls it when its top strip is pressed).
+#[tauri::command]
+fn window_drag(window: WebviewWindow) -> Result<(), String> {
+    window.start_dragging().map_err(|e| e.to_string())
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    if event.state() != ShortcutState::Pressed || shortcut != &tray_shortcut() {
+                        return;
+                    }
+                    let app = app.clone();
+                    // Off the key handler's thread, so creating a window cannot block it.
+                    tauri::async_runtime::spawn(async move {
+                        match app.get_webview_window(TRAY) {
+                            Some(window) => {
+                                let _ = window.close();
+                            }
+                            None => {
+                                if let Err(error) = show_tray(&app, None) {
+                                    eprintln!("could not open the chart window: {error}");
+                                }
+                            }
+                        }
+                    });
+                })
+                .build(),
+        )
+        .setup(|app| {
+            // Another program may already own the key combination: that is not worth a crash.
+            if let Err(error) = app.global_shortcut().register(tray_shortcut()) {
+                eprintln!("could not register Ctrl+Alt+T: {error}");
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the journal closes the whole app, the chart window too.
+            if window.label() == "main" {
+                if let WindowEvent::CloseRequested { .. } = event {
+                    window.app_handle().exit(0);
+                }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            open_tray,
+            window_set_pinned,
+            window_is_pinned,
+            window_close,
+            window_drag
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running the VSX Trading Journal app");
+}
