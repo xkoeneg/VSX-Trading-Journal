@@ -10,8 +10,9 @@ import { TradeDialog } from "@/features/trades/trade-dialog";
 
 /**
  * In the Windows app the window has no title bar; its three buttons (minimize, maximize, close) sit
- * in the top right corner over this bar, so the bar keeps that corner free (`data-vsx-app` is set
- * on <html> by the app, see src-tauri/src/window_frame.js).
+ * at the right end of this row, after a divider, so the bar keeps 144 px free on its right
+ * (`data-vsx-app` is set on <html> by the app, see src-tauri/src/window_frame.js, which also
+ * places the buttons at top 16 px = the middle of this 64 px bar).
  */
 export function TopBar() {
   const [newTradeOpen, setNewTradeOpen] = useState(false);
