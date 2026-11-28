@@ -18,7 +18,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   useScreenshotsSync();
   if (onTray) {
     return (
-      <div className="app-backdrop min-h-screen w-full">
+      <div className="min-h-screen w-full">
         {children}
         <Toaster />
       </div>

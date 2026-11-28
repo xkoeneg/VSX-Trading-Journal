@@ -47,13 +47,18 @@ export function TrayHeader({
         void desktopInvoke("window_drag").catch(() => undefined);
       }}
       className={cn(
-        "flex h-9 shrink-0 items-center justify-between gap-2 border-b bg-card/60 pr-1 pl-3 select-none",
+        "flex shrink-0 items-center justify-between gap-2 border-b bg-card/60 pr-1 pl-3 select-none",
+        mini ? "h-8" : "h-9",
         inApp && "cursor-grab",
       )}
     >
       <div className="flex min-w-0 items-baseline gap-2">
         <span className="truncate text-xs font-semibold tracking-wide">{title}</span>
-        {subtitle && <span className="truncate text-[11px] text-muted-foreground">{subtitle}</span>}
+        {subtitle && (
+          <span className="hidden truncate text-[11px] text-muted-foreground min-[280px]:inline">
+            {subtitle}
+          </span>
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
         <Button

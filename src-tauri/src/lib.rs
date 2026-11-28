@@ -53,7 +53,10 @@ fn show_tray(app: &AppHandle, trade_id: Option<&str>) -> Result<(), String> {
         // Only the card: the page draws its own thin top strip (drag, pin, close).
         .decorations(false)
         .always_on_top(true)
-        .shadow(true)
+        // See-through around the round card, which draws its own shadow (a system shadow would
+        // be a square one around the whole window).
+        .transparent(true)
+        .shadow(false)
         .build()
         .map_err(|e| e.to_string())?;
     Ok(())

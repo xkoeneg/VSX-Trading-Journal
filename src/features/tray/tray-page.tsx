@@ -1,20 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
-import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
+import { TrayFull } from "@/features/tray/tray-full";
 import { TrayHeader } from "@/features/tray/tray-header";
 import { TrayMini } from "@/features/tray/tray-mini";
 import {
   MINI_SIZE,
+  isDense,
   isMini,
   loadFullSize,
   saveFullSize,
@@ -24,47 +16,40 @@ import {
   wasMini,
 } from "@/features/tray/tray-size";
 import { announceScreenshotsSaved } from "@/features/tray/tray-sync";
-import { TradeScreenshot as ShotImage } from "@/features/trades/trade-screenshot";
 import { loadSnapshot, pastedImages, readClipboard, tradingViewLink } from "@/lib/chart-paste";
 import type { TradingViewLink } from "@/lib/chart-paste";
 import { desktopInvoke, inTauri, useDesktopApp, useInTauri } from "@/lib/desktop";
-import { formatUsd } from "@/lib/format";
 import { makeThumbnail } from "@/lib/image-thumbnail";
 import {
   downloadScreenshot,
   removeScreenshotsQuietly,
   uploadScreenshot,
 } from "@/lib/supabase/storage";
-import { toneText } from "@/lib/tone";
 import {
-  CHIP_LABELS,
   nextPosition,
   pickerTrades,
+  shortDate,
   shotsOfTimeframe,
   stepTimeframe,
   stepTradeId,
   timeframeCounts,
+  tradeText,
 } from "@/lib/tray";
 import { cn } from "@/lib/utils";
 import { useAccounts } from "@/providers/accounts-provider";
 import { useUser } from "@/providers/auth-provider";
 import { useTrades } from "@/providers/trades-provider";
 import { useTradeScreenshots } from "@/providers/use-trade-screenshots";
-import { TIMEFRAME_LABELS, TRADE_TIMEFRAMES } from "@/types/trading";
-import type { Trade, TradeScreenshot, TradeTimeframe } from "@/types/trading";
-
-const shortDate = (iso: string) =>
-  new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-
-const tradeText = (t: Trade) => `#${t.tradeNumber} · ${t.symbol} · ${shortDate(t.openedAt)}`;
+import { TIMEFRAME_LABELS } from "@/types/trading";
+import type { TradeScreenshot, TradeTimeframe } from "@/types/trading";
 
 /**
- * The chart window of the Windows app, one card: pick a trade, press Paste (or Ctrl+V) with a
- * TradingView picture (or its Alt+S link) on the clipboard, and it is saved to that trade's
+ * The chart window of the Windows app, one round card: pick a trade, press Paste (or Ctrl+V) with
+ * a TradingView picture (or its Alt+S link) on the clipboard, and it is saved to that trade's
  * timeframe. It stays open while you move to the next trade, and a picture can be copied to
- * another trade from here. The card can be made small (one timeframe at a time: the button in the
- * top strip, or just drag the window's edge short) and big again, and is resizable.
- * It is not drawn in the browser on the website (it goes back to the journal).
+ * another trade from here (deleting one asks first). The card can be made small (one timeframe at
+ * a time: the button in the top strip, or just drag the window's edge short) and big again, and
+ * it is resizable. It is not drawn in the browser on the website (it goes back to the journal).
  */
 export function TrayPage() {
   const desktop = useDesktopApp();
@@ -91,17 +76,31 @@ function TrayBody() {
   const [timeframe, setTimeframe] = useState<TradeTimeframe>("result");
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [copying, setCopying] = useState<TradeScreenshot | null>(null);
-  const [copyTradeId, setCopyTradeId] = useState("");
-  const [copyTimeframe, setCopyTimeframe] = useState<TradeTimeframe>("result");
 
-  const mini = isMini(useWindowHeight());
+  const windowHeight = useWindowHeight();
+  const mini = isMini(windowHeight);
+  const dense = isDense(windowHeight);
+
+  // In the Windows app the window is see-through around the round card: nothing of the page may
+  // paint behind it (the page's own background, and the frame's, are cleared here).
+  useEffect(() => {
+    if (!inApp) return;
+    const html = document.documentElement;
+    const before = [html.style.background, document.body.style.background];
+    html.style.background = "transparent";
+    document.body.style.background = "transparent";
+    return () => {
+      html.style.background = before[0] ?? "";
+      document.body.style.background = before[1] ?? "";
+    };
+  }, [inApp]);
 
   // The window opens the way it was last used (small or big), and remembers it from now on.
   const [openedMini] = useState(wasMini);
   useEffect(() => {
-    if (openedMini && !isMini(window.innerHeight))
+    if (openedMini && !isMini(window.innerHeight)) {
       void setTraySize(MINI_SIZE).catch(() => undefined);
+    }
   }, [openedMini]);
   useEffect(() => {
     saveMini(mini);
@@ -142,9 +141,6 @@ function TrayBody() {
   const accountName = accounts.find((a) => a.id === trade?.accountId)?.name ?? "";
   const tradeShots = tradeId ? shots.byTrade.get(tradeId) : undefined;
   const counts = timeframeCounts(tradeShots);
-  const here = shotsOfTimeframe(tradeShots, timeframe);
-  const previous = stepTradeId(list, tradeId, -1);
-  const next = stepTradeId(list, tradeId, 1);
 
   /** Uploads the pictures and saves them at the end of that trade's timeframe. */
   const addFiles = useCallback(
@@ -249,277 +245,100 @@ function TrayBody() {
     }
   }
 
-  function remove(shot: TradeScreenshot) {
+  function deletePicture(shot: TradeScreenshot) {
     shots.save([], [shot.id]);
     announceScreenshotsSaved();
   }
 
-  function startCopy(shot: TradeScreenshot) {
-    setCopying(shot);
-    setCopyTradeId("");
-    setCopyTimeframe(shot.timeframe);
-  }
-
-  async function confirmCopy() {
-    const target = trades.find((t) => t.id === copyTradeId);
-    if (!copying || !target) return;
+  async function copyPicture(
+    shot: TradeScreenshot,
+    toTradeId: string,
+    toTimeframe: TradeTimeframe,
+  ): Promise<boolean> {
+    const target = trades.find((t) => t.id === toTradeId);
+    if (!target) return false;
     setBusy(true);
     try {
       // A real copy of the file: a trade's pictures are deleted together with the trade.
-      const file = await downloadScreenshot(copying.path);
-      if (await addFiles([file], target.id, copyTimeframe)) {
-        toast.success(`Copied to ${tradeText(target)} · ${TIMEFRAME_LABELS[copyTimeframe]}`);
-        setCopying(null);
-      }
+      const file = await downloadScreenshot(shot.path);
+      const ok = await addFiles([file], target.id, toTimeframe);
+      if (ok) toast.success(`Copied to ${tradeText(target)} · ${TIMEFRAME_LABELS[toTimeframe]}`);
+      return ok;
     } catch {
       toast.error("Couldn't copy that picture. Check your connection and try again.");
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  const header =
-    mini && trade ? (
-      <TrayHeader
-        title={`#${trade.tradeNumber} ${trade.symbol}`}
-        subtitle={shortDate(trade.openedAt)}
-        inApp={inApp}
-        mini
-        onToggleSize={() => void toggleSize()}
-      />
-    ) : (
-      <TrayHeader
-        title="VSX Charts"
-        inApp={inApp}
-        mini={mini}
-        onToggleSize={() => void toggleSize()}
-      />
-    );
+  const header = (
+    <TrayHeader
+      title={mini && trade ? `#${trade.tradeNumber} ${trade.symbol}` : "VSX Charts"}
+      {...(mini && trade ? { subtitle: shortDate(trade.openedAt) } : {})}
+      inApp={inApp}
+      mini={mini}
+      onToggleSize={() => void toggleSize()}
+    />
+  );
 
+  let body;
   if (trades.length === 0) {
-    return (
-      <div className="flex h-screen flex-col overflow-hidden">
-        {header}
-        <p className="grid flex-1 place-items-center p-6 text-center text-sm text-muted-foreground">
-          No trades yet. Import or log a trade in the journal first.
-        </p>
-      </div>
+    body = (
+      <p className="grid flex-1 place-items-center p-6 text-center text-sm text-muted-foreground">
+        No trades yet. Import or log a trade in the journal first.
+      </p>
+    );
+  } else if (mini) {
+    body = (
+      <TrayMini
+        timeframe={timeframe}
+        count={counts[timeframe]}
+        saved={saved}
+        busy={busy}
+        canPaste={tradeId !== null}
+        onStep={(step) => setTimeframe((current) => stepTimeframe(current, step))}
+        onPaste={() => void pasteClick()}
+      />
+    );
+  } else {
+    body = (
+      <TrayFull
+        dense={dense}
+        pickList={list}
+        allTrades={everyTrade}
+        trade={trade}
+        tradeId={tradeId}
+        accountName={accountName}
+        previousId={stepTradeId(list, tradeId, -1)}
+        nextId={stepTradeId(list, tradeId, 1)}
+        onlyEmpty={onlyEmpty}
+        timeframe={timeframe}
+        counts={counts}
+        pictures={shotsOfTimeframe(tradeShots, timeframe)}
+        busy={busy}
+        onPickTrade={setWantedId}
+        onOnlyEmpty={setOnlyEmpty}
+        onTimeframe={setTimeframe}
+        onPaste={() => void pasteClick()}
+        onDelete={deletePicture}
+        onCopy={copyPicture}
+      />
     );
   }
 
-  if (mini) {
-    return (
-      <div className="flex h-screen flex-col overflow-hidden">
-        {header}
-        <TrayMini
-          timeframe={timeframe}
-          count={counts[timeframe]}
-          saved={saved}
-          busy={busy}
-          canPaste={tradeId !== null}
-          onStep={(step) => setTimeframe((current) => stepTimeframe(current, step))}
-          onPaste={() => void pasteClick()}
-        />
-      </div>
-    );
-  }
-
+  // In the app the window is see-through around the card (room for its shadow); in a browser
+  // popup the card simply fills the window.
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
-      {header}
-      <div className="min-h-0 flex-1 divide-y overflow-y-auto">
-        <section className="grid grid-cols-1 gap-2.5 px-3 py-3">
-          <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-8 shrink-0"
-              aria-label="Previous trade"
-              title="Previous trade"
-              disabled={previous === null}
-              onClick={() => setWantedId(previous)}
-            >
-              <ChevronLeft className="size-4" />
-            </Button>
-            <Select name="tray-trade" value={tradeId ?? ""} onValueChange={setWantedId}>
-              <SelectTrigger className="min-w-0 flex-1">
-                <SelectValue placeholder="Pick a trade" />
-              </SelectTrigger>
-              <SelectContent>
-                {list.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>
-                    {tradeText(t)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="size-8 shrink-0"
-              aria-label="Next trade"
-              title="Next trade"
-              disabled={next === null}
-              onClick={() => setWantedId(next)}
-            >
-              <ChevronRight className="size-4" />
-            </Button>
-          </div>
-          {trade && (
-            <div className="flex items-center justify-between gap-3 px-1">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold">
-                  #{trade.tradeNumber} {trade.symbol}
-                </p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {[accountName, shortDate(trade.openedAt)].filter(Boolean).join(" · ")}
-                </p>
-              </div>
-              <span className={cn("num text-sm font-semibold", toneText(trade.pnl >= 0))}>
-                {formatUsd(trade.pnl, { showSign: true })}
-              </span>
-            </div>
-          )}
-          <label className="flex items-center justify-between gap-3 px-1 text-xs text-muted-foreground">
-            <span>Only trades without pictures</span>
-            <Switch name="tray-only-empty" checked={onlyEmpty} onCheckedChange={setOnlyEmpty} />
-          </label>
-        </section>
-
-        <section className="grid grid-cols-1 gap-3 px-3 py-3">
-          <div className="grid grid-cols-4 gap-1.5">
-            {TRADE_TIMEFRAMES.map((tf) => (
-              <button
-                key={tf}
-                type="button"
-                onClick={() => setTimeframe(tf)}
-                aria-pressed={tf === timeframe}
-                title={TIMEFRAME_LABELS[tf]}
-                className={cn(
-                  "grid justify-items-center rounded-md border px-1 py-1.5 text-xs font-medium transition-colors",
-                  tf === timeframe
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "bg-muted/50 text-muted-foreground hover:text-foreground",
-                )}
-              >
-                <span>{CHIP_LABELS[tf]}</span>
-                <span className="num text-[10px] opacity-70">{counts[tf]}</span>
-              </button>
-            ))}
-          </div>
-          <Button
-            type="button"
-            disabled={busy || tradeId === null}
-            onClick={() => void pasteClick()}
-          >
-            <ClipboardPaste className="size-4" />
-            {busy ? "Saving…" : `Paste to ${TIMEFRAME_LABELS[timeframe]}`}
-          </Button>
-        </section>
-
-        <section className="grid grid-cols-1 gap-3 px-3 py-3">
-          {here.length === 0 ? (
-            <p className="px-2 py-3 text-center text-xs text-muted-foreground">
-              No pictures here yet. In TradingView press Alt+S (or camera icon → Copy image), then
-              Paste (or Ctrl+V).
-            </p>
-          ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-2">
-              {here.map((shot, i) => (
-                <div
-                  key={shot.id}
-                  className="group relative aspect-video overflow-hidden rounded-md border bg-black"
-                >
-                  <ShotImage
-                    path={shot.path}
-                    alt={`${TIMEFRAME_LABELS[timeframe]} picture ${i + 1}`}
-                    fit="contain"
-                    compact
-                    openable
-                    thumb
-                  />
-                  <div className="absolute top-1 right-1 flex gap-1">
-                    <button
-                      type="button"
-                      title="Copy to another trade"
-                      aria-label="Copy to another trade"
-                      onClick={() => startCopy(shot)}
-                      className="grid size-6 place-items-center rounded-full bg-black/70 text-white hover:bg-black"
-                    >
-                      <Copy className="size-3" />
-                    </button>
-                    <button
-                      type="button"
-                      title="Remove this picture"
-                      aria-label="Remove this picture"
-                      onClick={() => remove(shot)}
-                      className="grid size-6 place-items-center rounded-full bg-black/70 text-white hover:bg-loss"
-                    >
-                      <Trash2 className="size-3" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {copying && (
-            <div className="surface-inset grid grid-cols-1 gap-2 rounded-lg p-3">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-semibold">Copy this picture to</p>
-                <button
-                  type="button"
-                  aria-label="Cancel"
-                  title="Cancel"
-                  onClick={() => setCopying(null)}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-              <Select name="tray-copy-trade" value={copyTradeId} onValueChange={setCopyTradeId}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Pick a trade" />
-                </SelectTrigger>
-                <SelectContent>
-                  {everyTrade
-                    .filter((t) => t.id !== copying.tradeId)
-                    .map((t) => (
-                      <SelectItem key={t.id} value={t.id}>
-                        {tradeText(t)}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
-              <Select
-                name="tray-copy-timeframe"
-                value={copyTimeframe}
-                onValueChange={(value) => setCopyTimeframe(value as TradeTimeframe)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TRADE_TIMEFRAMES.map((tf) => (
-                    <SelectItem key={tf} value={tf}>
-                      {TIMEFRAME_LABELS[tf]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button
-                type="button"
-                size="sm"
-                disabled={busy || copyTradeId === ""}
-                onClick={() => void confirmCopy()}
-              >
-                {busy ? "Copying…" : "Copy"}
-              </Button>
-            </div>
-          )}
-        </section>
+    <div className={cn("h-screen", inApp && "p-1.5 min-[400px]:p-2.5")}>
+      <div
+        className={cn(
+          "app-backdrop flex h-full flex-col overflow-hidden bg-background",
+          inApp && "rounded-2xl border shadow-xl",
+        )}
+      >
+        {header}
+        {body}
       </div>
     </div>
   );

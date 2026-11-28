@@ -3,10 +3,12 @@ import {
   newestFirst,
   nextPosition,
   pickerTrades,
+  shortDate,
   shotsOfTimeframe,
   stepTimeframe,
   stepTradeId,
   timeframeCounts,
+  tradeText,
 } from "@/lib/tray";
 import type { TradeScreenshot } from "@/types/trading";
 
@@ -106,5 +108,14 @@ describe("stepTimeframe", () => {
   it("goes round at both ends", () => {
     expect(stepTimeframe("1m", 1)).toBe("result");
     expect(stepTimeframe("result", -1)).toBe("1m");
+  });
+});
+
+describe("names", () => {
+  it("shortens a date and names a trade for the pickers", () => {
+    expect(shortDate("2026-08-26T12:00:00Z")).toBe("Aug 26");
+    expect(tradeText({ tradeNumber: 11, symbol: "NQ", openedAt: "2026-08-26T12:00:00Z" })).toBe(
+      "#11 · NQ · Aug 26",
+    );
   });
 });

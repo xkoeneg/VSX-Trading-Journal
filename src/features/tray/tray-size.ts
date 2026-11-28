@@ -7,7 +7,7 @@ export interface TraySize {
 }
 
 /** The mini card: a title strip and one row (one timeframe, the arrows, Paste). */
-export const MINI_SIZE: TraySize = { width: 320, height: 92 };
+export const MINI_SIZE: TraySize = { width: 320, height: 100 };
 /** The full card, until the person resizes it. */
 export const FULL_SIZE: TraySize = { width: 360, height: 600 };
 /** A window shorter than this shows the mini card (so dragging the edge small does it too). */
@@ -15,6 +15,14 @@ export const MINI_BELOW_HEIGHT = 260;
 
 const FULL_KEY = "vsx.tray.full-size";
 const MINI_KEY = "vsx.tray.mini";
+
+/** A full card shorter than this tightens its spacing so more fits. */
+export const DENSE_BELOW_HEIGHT = 420;
+
+/** True when a window this tall shows the tighter full card. */
+export function isDense(windowHeight: number): boolean {
+  return windowHeight < DENSE_BELOW_HEIGHT;
+}
 
 /** True when a window this tall shows the mini card. */
 export function isMini(windowHeight: number): boolean {

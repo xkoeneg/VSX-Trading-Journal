@@ -80,3 +80,11 @@ export function stepTimeframe(current: TradeTimeframe, step: 1 | -1): TradeTimef
   const index = TRADE_TIMEFRAMES.indexOf(current);
   return TRADE_TIMEFRAMES[(index + step + count) % count] ?? current;
 }
+
+/** "Aug 26": a trade's day, short. */
+export const shortDate = (iso: string): string =>
+  new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+/** "#11 · NQ · Aug 26": how a trade is named in the pickers. */
+export const tradeText = (t: Pick<Trade, "tradeNumber" | "symbol" | "openedAt">): string =>
+  `#${t.tradeNumber} · ${t.symbol} · ${shortDate(t.openedAt)}`;

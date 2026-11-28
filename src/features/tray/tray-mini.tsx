@@ -26,7 +26,7 @@ export function TrayMini({
   onPaste: () => void;
 }) {
   return (
-    <div className="flex flex-1 items-center gap-1.5 px-2">
+    <div className="flex min-h-0 flex-1 items-center gap-1 px-1.5 min-[280px]:gap-1.5 min-[280px]:px-2">
       <Button
         type="button"
         variant="ghost"
@@ -42,7 +42,7 @@ export function TrayMini({
         type="button"
         onClick={() => onStep(1)}
         title={`${TIMEFRAME_LABELS[timeframe]}: click for the next timeframe`}
-        className="flex h-9 min-w-0 flex-1 items-center justify-center gap-2 rounded-md border bg-muted/50 px-2 text-sm font-semibold transition-colors hover:bg-muted"
+        className="flex h-8 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg border bg-muted/50 px-2 text-sm font-semibold transition-colors hover:bg-muted"
       >
         <span className="truncate">{CHIP_LABELS[timeframe]}</span>
         <span className="num shrink-0 text-xs font-medium text-muted-foreground">

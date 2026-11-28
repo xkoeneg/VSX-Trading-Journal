@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { FULL_SIZE, MINI_BELOW_HEIGHT, isMini, parseFullSize } from "@/features/tray/tray-size";
+import {
+  DENSE_BELOW_HEIGHT,
+  FULL_SIZE,
+  MINI_BELOW_HEIGHT,
+  isDense,
+  isMini,
+  parseFullSize,
+} from "@/features/tray/tray-size";
 
 describe("isMini", () => {
   it("shows the mini card for a short window and the full card from the limit up", () => {
@@ -7,6 +14,14 @@ describe("isMini", () => {
     expect(isMini(MINI_BELOW_HEIGHT - 1)).toBe(true);
     expect(isMini(MINI_BELOW_HEIGHT)).toBe(false);
     expect(isMini(600)).toBe(false);
+  });
+});
+
+describe("isDense", () => {
+  it("tightens the full card for a short window only", () => {
+    expect(isDense(DENSE_BELOW_HEIGHT - 1)).toBe(true);
+    expect(isDense(DENSE_BELOW_HEIGHT)).toBe(false);
+    expect(isDense(600)).toBe(false);
   });
 });
 
@@ -30,6 +45,6 @@ describe("parseFullSize", () => {
     expect(parseFullSize("not json")).toEqual(FULL_SIZE);
     expect(parseFullSize("42")).toEqual(FULL_SIZE);
     expect(parseFullSize(JSON.stringify({ width: "wide", height: 700 }))).toEqual(FULL_SIZE);
-    expect(parseFullSize(JSON.stringify({ width: 320, height: 92 }))).toEqual(FULL_SIZE);
+    expect(parseFullSize(JSON.stringify({ width: 320, height: 100 }))).toEqual(FULL_SIZE);
   });
 });
