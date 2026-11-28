@@ -48,10 +48,12 @@ fn show_tray(app: &AppHandle, trade_id: Option<&str>) -> Result<(), String> {
     WebviewWindowBuilder::new(app, TRAY, WebviewUrl::External(url))
         .title("VSX Charts")
         .inner_size(360.0, 600.0)
-        .min_inner_size(300.0, 380.0)
+        // Small enough for the mini card (one row under the title strip).
+        .min_inner_size(240.0, 84.0)
         // Only the card: the page draws its own thin top strip (drag, pin, close).
         .decorations(false)
         .always_on_top(true)
+        .shadow(true)
         .build()
         .map_err(|e| e.to_string())?;
     Ok(())
@@ -86,6 +88,14 @@ fn window_close(window: WebviewWindow) -> Result<(), String> {
 #[tauri::command]
 fn window_minimize(window: WebviewWindow) -> Result<(), String> {
     window.minimize().map_err(|e| e.to_string())
+}
+
+/// Resizes the window that asked (the chart window's small / big card button).
+#[tauri::command]
+fn window_set_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    window
+        .set_size(tauri::LogicalSize::new(width, height))
+        .map_err(|e| e.to_string())
 }
 
 /// Maximizes the window that asked, or brings it back to its size when it already is.
@@ -204,6 +214,7 @@ pub fn run() {
             window_close,
             window_drag,
             window_minimize,
+            window_set_size,
             window_toggle_maximize,
             window_is_maximized,
             fetch_snapshot

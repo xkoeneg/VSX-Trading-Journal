@@ -15,6 +15,7 @@
     "allow-window-drag",
     "allow-fetch-snapshot",
     "allow-window-minimize",
+    "allow-window-set-size",
     "allow-window-toggle-maximize",
     "allow-window-is-maximized"
   ]

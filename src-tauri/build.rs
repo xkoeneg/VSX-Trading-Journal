@@ -10,6 +10,7 @@ fn main() {
             "window_drag",
             "fetch_snapshot",
             "window_minimize",
+            "window_set_size",
             "window_toggle_maximize",
             "window_is_maximized",
         ]),

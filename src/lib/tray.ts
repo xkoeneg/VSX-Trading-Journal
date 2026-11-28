@@ -73,3 +73,10 @@ export function timeframeCounts(
   for (const shot of shots ?? []) counts[shot.timeframe] += 1;
   return counts;
 }
+
+/** The timeframe `step` places after (1) or before (-1) the current one, round and round. */
+export function stepTimeframe(current: TradeTimeframe, step: 1 | -1): TradeTimeframe {
+  const count = TRADE_TIMEFRAMES.length;
+  const index = TRADE_TIMEFRAMES.indexOf(current);
+  return TRADE_TIMEFRAMES[(index + step + count) % count] ?? current;
+}

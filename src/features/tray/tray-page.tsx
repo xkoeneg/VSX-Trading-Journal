@@ -1,15 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
-import {
-  ChevronLeft,
-  ChevronRight,
-  ClipboardPaste,
-  Copy,
-  Pin,
-  PinOff,
-  Trash2,
-  X,
-} from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight, ClipboardPaste, Copy, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,6 +11,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { TrayHeader } from "@/features/tray/tray-header";
+import { TrayMini } from "@/features/tray/tray-mini";
+import {
+  MINI_SIZE,
+  isMini,
+  loadFullSize,
+  saveFullSize,
+  saveMini,
+  setTraySize,
+  useWindowHeight,
+  wasMini,
+} from "@/features/tray/tray-size";
 import { announceScreenshotsSaved } from "@/features/tray/tray-sync";
 import { TradeScreenshot as ShotImage } from "@/features/trades/trade-screenshot";
 import { loadSnapshot, pastedImages, readClipboard, tradingViewLink } from "@/lib/chart-paste";
@@ -38,6 +41,7 @@ import {
   nextPosition,
   pickerTrades,
   shotsOfTimeframe,
+  stepTimeframe,
   stepTradeId,
   timeframeCounts,
 } from "@/lib/tray";
@@ -55,9 +59,11 @@ const shortDate = (iso: string) =>
 const tradeText = (t: Trade) => `#${t.tradeNumber} · ${t.symbol} · ${shortDate(t.openedAt)}`;
 
 /**
- * The small chart window of the Windows app: pick a trade, press Paste (or Ctrl+V) with a
- * TradingView picture on the clipboard, and it is saved to that trade's timeframe. It stays open
- * while you move to the next trade, and a picture can be copied to another trade from here.
+ * The chart window of the Windows app, one card: pick a trade, press Paste (or Ctrl+V) with a
+ * TradingView picture (or its Alt+S link) on the clipboard, and it is saved to that trade's
+ * timeframe. It stays open while you move to the next trade, and a picture can be copied to
+ * another trade from here. The card can be made small (one timeframe at a time: the button in the
+ * top strip, or just drag the window's edge short) and big again, and is resizable.
  * It is not drawn in the browser on the website (it goes back to the journal).
  */
 export function TrayPage() {
@@ -68,69 +74,6 @@ export function TrayPage() {
   }, [desktop, navigate]);
   if (desktop !== "yes") return null;
   return <TrayBody />;
-}
-
-/**
- * The thin strip at the top of the chart window in the Windows app (the window has no title bar):
- * press and drag it to move the window, the pin turns "always on top" on or off, the cross closes.
- */
-function TrayTitleBar() {
-  const [pinned, setPinned] = useState(true);
-  useEffect(() => {
-    desktopInvoke<boolean>("window_is_pinned")
-      .then(setPinned)
-      .catch(() => undefined);
-  }, []);
-
-  async function togglePin() {
-    try {
-      await desktopInvoke("window_set_pinned", { pinned: !pinned });
-      setPinned(!pinned);
-    } catch {
-      toast.error("Couldn't change always on top.");
-    }
-  }
-
-  return (
-    <div
-      onMouseDown={(e) => {
-        if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
-        void desktopInvoke("window_drag").catch(() => undefined);
-      }}
-      className="sticky top-0 z-10 flex h-9 shrink-0 cursor-grab items-center justify-between border-b bg-card/80 pr-1 pl-3 backdrop-blur select-none"
-    >
-      <span className="text-xs font-semibold tracking-wide text-muted-foreground">VSX Charts</span>
-      <div className="flex items-center gap-0.5">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className={cn("size-7", pinned ? "text-primary" : "text-muted-foreground")}
-          aria-pressed={pinned}
-          aria-label="Always on top"
-          title={
-            pinned
-              ? "Always on top: on (click to turn off)"
-              : "Always on top: off (click to turn on)"
-          }
-          onClick={() => void togglePin()}
-        >
-          {pinned ? <Pin className="size-4" /> : <PinOff className="size-4" />}
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          className="size-7 text-muted-foreground"
-          aria-label="Close"
-          title="Close (Ctrl+Alt+T opens it again)"
-          onClick={() => void desktopInvoke("window_close").catch(() => undefined)}
-        >
-          <X className="size-4" />
-        </Button>
-      </div>
-    </div>
-  );
 }
 
 function TrayBody() {
@@ -147,9 +90,44 @@ function TrayBody() {
   const [onlyEmpty, setOnlyEmpty] = useState(false);
   const [timeframe, setTimeframe] = useState<TradeTimeframe>("result");
   const [busy, setBusy] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [copying, setCopying] = useState<TradeScreenshot | null>(null);
   const [copyTradeId, setCopyTradeId] = useState("");
   const [copyTimeframe, setCopyTimeframe] = useState<TradeTimeframe>("result");
+
+  const mini = isMini(useWindowHeight());
+
+  // The window opens the way it was last used (small or big), and remembers it from now on.
+  const [openedMini] = useState(wasMini);
+  useEffect(() => {
+    if (openedMini && !isMini(window.innerHeight))
+      void setTraySize(MINI_SIZE).catch(() => undefined);
+  }, [openedMini]);
+  useEffect(() => {
+    saveMini(mini);
+  }, [mini]);
+
+  async function toggleSize() {
+    try {
+      if (mini) {
+        await setTraySize(loadFullSize());
+      } else {
+        saveFullSize({ width: window.innerWidth, height: window.innerHeight });
+        await setTraySize(MINI_SIZE);
+      }
+    } catch {
+      toast.error("Couldn't resize the window.");
+    }
+  }
+
+  // "Saved ✓" for a moment in the small card, where a toast would not fit.
+  const savedTimer = useRef<number | undefined>(undefined);
+  const flashSaved = useCallback(() => {
+    setSaved(true);
+    window.clearTimeout(savedTimer.current);
+    savedTimer.current = window.setTimeout(() => setSaved(false), 1500);
+  }, []);
+  useEffect(() => () => window.clearTimeout(savedTimer.current), []);
 
   const everyTrade = useMemo(
     () => pickerTrades(trades, shots.byTrade, false, null),
@@ -189,6 +167,7 @@ function TrayBody() {
         }
         shots.save(add, []);
         announceScreenshotsSaved();
+        flashSaved();
         return true;
       } catch {
         await removeScreenshotsQuietly(uploaded);
@@ -198,7 +177,7 @@ function TrayBody() {
         setBusy(false);
       }
     },
-    [shots, userId],
+    [shots, userId, flashSaved],
   );
 
   /**
@@ -299,19 +278,57 @@ function TrayBody() {
     }
   }
 
+  const header =
+    mini && trade ? (
+      <TrayHeader
+        title={`#${trade.tradeNumber} ${trade.symbol}`}
+        subtitle={shortDate(trade.openedAt)}
+        inApp={inApp}
+        mini
+        onToggleSize={() => void toggleSize()}
+      />
+    ) : (
+      <TrayHeader
+        title="VSX Charts"
+        inApp={inApp}
+        mini={mini}
+        onToggleSize={() => void toggleSize()}
+      />
+    );
+
   if (trades.length === 0) {
     return (
-      <div className="grid min-h-screen place-items-center p-6 text-center text-sm text-muted-foreground">
-        No trades yet. Import or log a trade in the journal first.
+      <div className="flex h-screen flex-col overflow-hidden">
+        {header}
+        <p className="grid flex-1 place-items-center p-6 text-center text-sm text-muted-foreground">
+          No trades yet. Import or log a trade in the journal first.
+        </p>
+      </div>
+    );
+  }
+
+  if (mini) {
+    return (
+      <div className="flex h-screen flex-col overflow-hidden">
+        {header}
+        <TrayMini
+          timeframe={timeframe}
+          count={counts[timeframe]}
+          saved={saved}
+          busy={busy}
+          canPaste={tradeId !== null}
+          onStep={(step) => setTimeframe((current) => stepTimeframe(current, step))}
+          onPaste={() => void pasteClick()}
+        />
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
-      {inApp && <TrayTitleBar />}
-      <div className="mx-auto grid w-full max-w-md flex-1 grid-cols-1 content-start gap-3 p-3">
-        <div className="glass grid grid-cols-1 gap-3 rounded-xl p-3">
+    <div className="flex h-screen flex-col overflow-hidden">
+      {header}
+      <div className="min-h-0 flex-1 divide-y overflow-y-auto">
+        <section className="grid grid-cols-1 gap-2.5 px-3 py-3">
           <div className="flex items-center gap-1.5">
             <Button
               type="button"
@@ -350,12 +367,8 @@ function TrayBody() {
               <ChevronRight className="size-4" />
             </Button>
           </div>
-          <label className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-            <span>Only trades without pictures</span>
-            <Switch name="tray-only-empty" checked={onlyEmpty} onCheckedChange={setOnlyEmpty} />
-          </label>
           {trade && (
-            <div className="surface-inset flex items-center justify-between gap-3 rounded-lg p-3">
+            <div className="flex items-center justify-between gap-3 px-1">
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">
                   #{trade.tradeNumber} {trade.symbol}
@@ -369,9 +382,13 @@ function TrayBody() {
               </span>
             </div>
           )}
-        </div>
+          <label className="flex items-center justify-between gap-3 px-1 text-xs text-muted-foreground">
+            <span>Only trades without pictures</span>
+            <Switch name="tray-only-empty" checked={onlyEmpty} onCheckedChange={setOnlyEmpty} />
+          </label>
+        </section>
 
-        <div className="glass grid grid-cols-1 gap-3 rounded-xl p-3">
+        <section className="grid grid-cols-1 gap-3 px-3 py-3">
           <div className="grid grid-cols-4 gap-1.5">
             {TRADE_TIMEFRAMES.map((tf) => (
               <button
@@ -392,7 +409,6 @@ function TrayBody() {
               </button>
             ))}
           </div>
-
           <Button
             type="button"
             disabled={busy || tradeId === null}
@@ -401,14 +417,16 @@ function TrayBody() {
             <ClipboardPaste className="size-4" />
             {busy ? "Saving…" : `Paste to ${TIMEFRAME_LABELS[timeframe]}`}
           </Button>
+        </section>
 
+        <section className="grid grid-cols-1 gap-3 px-3 py-3">
           {here.length === 0 ? (
-            <p className="px-2 py-4 text-center text-xs text-muted-foreground">
+            <p className="px-2 py-3 text-center text-xs text-muted-foreground">
               No pictures here yet. In TradingView press Alt+S (or camera icon → Copy image), then
               Paste (or Ctrl+V).
             </p>
           ) : (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-2">
               {here.map((shot, i) => (
                 <div
                   key={shot.id}
@@ -501,7 +519,7 @@ function TrayBody() {
               </Button>
             </div>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );

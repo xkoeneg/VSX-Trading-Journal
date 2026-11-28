@@ -4,6 +4,7 @@ import {
   nextPosition,
   pickerTrades,
   shotsOfTimeframe,
+  stepTimeframe,
   stepTradeId,
   timeframeCounts,
 } from "@/lib/tray";
@@ -93,5 +94,17 @@ describe("pictures of a timeframe", () => {
     expect(counts["4h"]).toBe(2);
     expect(counts["1h"]).toBe(1);
     expect(counts.result).toBe(0);
+  });
+});
+
+describe("stepTimeframe", () => {
+  it("moves to the next and the previous timeframe", () => {
+    expect(stepTimeframe("daily", 1)).toBe("4h");
+    expect(stepTimeframe("4h", -1)).toBe("daily");
+  });
+
+  it("goes round at both ends", () => {
+    expect(stepTimeframe("1m", 1)).toBe("result");
+    expect(stepTimeframe("result", -1)).toBe("1m");
   });
 });
