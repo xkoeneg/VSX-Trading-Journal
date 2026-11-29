@@ -7,7 +7,13 @@ import type { ShareRole } from "@/types/share";
 
 const ROLE_LABEL: Record<ShareRole, string> = { investor: "Investor view", friend: "Friend view" };
 
-/** The strip on top of the viewer page: whose journal, which view, theme, refresh and exit. */
+/**
+ * The strip on top of the viewer page: whose journal, which view, theme, refresh and exit.
+ * In the Windows app (`data-vsx-app` on <html>, see src-tauri/src/window_frame.js) the window has
+ * no title bar, so its three buttons sit at the right end of this row: the strip is as tall as the
+ * top bar there (h-16, so the buttons are centered on it) and keeps 144 px free on its right.
+ * It is a <header> so the whole strip also moves the window when pressed.
+ */
 export function ViewerBanner({
   name,
   role,
@@ -23,7 +29,7 @@ export function ViewerBanner({
 }) {
   const viewerTheme = useViewerTheme();
   return (
-    <div className="sticky top-0 z-10 flex h-14 items-center justify-between gap-3 border-b bg-background/95 px-4 sm:px-6">
+    <header className="sticky top-0 z-10 flex h-14 items-center justify-between gap-3 border-b bg-background/95 px-4 sm:px-6 [html[data-vsx-app]_&]:h-16 [html[data-vsx-app]_&]:pr-36">
       <div className="flex min-w-0 items-center gap-3">
         <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-primary">
           <Eye className="size-4" />
@@ -57,6 +63,6 @@ export function ViewerBanner({
           <X className="size-4" /> Exit<span className="hidden sm:inline"> preview</span>
         </Button>
       </div>
-    </div>
+    </header>
   );
 }
